@@ -101,8 +101,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   startBtn.addEventListener("click", () => {
     initAudio(); // Initialize audio on user interaction
-    exerciseList.classList.add("hidden");
-    timerView.classList.remove("hidden");
+    exerciseList.hidden = true;
+    timerView.hidden = false;
     startNextExercise();
   });
 
@@ -132,13 +132,13 @@ document.addEventListener("DOMContentLoaded", () => {
       loadExerciseImage(exercise.imageSlug).then((imagePath) => {
         if (imagePath) {
           exerciseImage.src = imagePath;
-          exerciseImageContainer.classList.remove("hidden");
+          exerciseImageContainer.hidden = false;
         } else {
-          exerciseImageContainer.classList.add("hidden");
+          exerciseImageContainer.hidden = true;
         }
       });
     } else {
-      exerciseImageContainer.classList.add("hidden");
+      exerciseImageContainer.hidden = true;
     }
 
     startTimer();
@@ -179,13 +179,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function cancelSet() {
     clearInterval(timerInterval);
-    timerView.classList.add("hidden");
-    cancellationView.classList.remove("hidden");
+    timerView.hidden = true;
+    cancellationView.hidden = false;
   }
 
   function completeSet() {
-    timerView.classList.add("hidden");
-    confirmationView.classList.remove("hidden");
+    timerView.hidden = true;
+    confirmationView.hidden = false;
   }
 
   function recordCompletion() {
@@ -198,13 +198,11 @@ document.addEventListener("DOMContentLoaded", () => {
     // POST to the completions endpoint
     fetch("/completions", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({
+      headers: { Accept: "application/json" },
+      // URL-encoded body (a URLSearchParams sets the Content-Type itself)
+      body: new URLSearchParams({
         set_slug: exerciseSet.slug,
-        username: username,
+        ...(username ? { username } : {}),
       }),
     })
       .then((response) => {
@@ -219,12 +217,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   confirmYesBtn.addEventListener("click", () => {
     recordCompletion();
-    confirmationView.classList.add("hidden");
-    completionView.classList.remove("hidden");
+    confirmationView.hidden = true;
+    completionView.hidden = false;
   });
 
   confirmNoBtn.addEventListener("click", () => {
-    confirmationView.classList.add("hidden");
-    cancellationView.classList.remove("hidden");
+    confirmationView.hidden = true;
+    cancellationView.hidden = false;
   });
 });

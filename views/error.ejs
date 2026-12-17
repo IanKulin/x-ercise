@@ -1,19 +1,10 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Error <%= status %> - X-ercise</title>
-    <link rel="stylesheet" href="/css/style.css" />
-  </head>
-  <body>
+<%- include('partials/head', { title: 'Error ' + status + ' - X-ercise' }) %>
     <header>
       <h1>X-ercise</h1>
     </header>
     <main>
       <h2><%= status === 404 ? 'Page not found' : 'Error ' + status %></h2>
-      <pre style="white-space: pre-wrap"><%= message %></pre>
+      <pre class="error-message"><%= message %></pre>
       <p><a href="/">Back to home</a></p>
     </main>
-  </body>
-</html>
+<%- include('partials/footer') %>

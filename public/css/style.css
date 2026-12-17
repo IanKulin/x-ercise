@@ -1,8 +1,4 @@
-/* ========================================
-   Import Shared Styles
-   ======================================== */
-
-@import url("common.css");
+/* Shared tokens and base styles live in common.css (linked from head.ejs) */
 
 /* ========================================
    Base Styles
@@ -87,10 +83,6 @@ li {
    Utility Classes
    ======================================== */
 
-.hidden {
-  display: none;
-}
-
 .flex-center {
   display: flex;
   gap: var(--spacing-md);
@@ -106,4 +98,27 @@ li {
   #exercise-image {
     max-height: 200px;
   }
+}
+
+/* ========================================
+   Shared layout (partials)
+   ======================================== */
+
+.site-nav {
+  display: flex;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-md);
+}
+
+.site-nav a[aria-current="page"] {
+  font-weight: bold;
+}
+
+.site-footer {
+  margin-top: var(--spacing-xl);
+  color: var(--color-secondary);
+}
+
+.error-message {
+  white-space: pre-wrap;
 }

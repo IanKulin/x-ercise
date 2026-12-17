@@ -1,6 +1,7 @@
 import multer from "multer";
 import path from "path";
 import fs from "fs";
+import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { httpError } from "../errors.ts";
 
@@ -29,7 +30,7 @@ const storage = multer.diskStorage({
   filename: (req, file, cb) => {
     // Use temporary filename - will be renamed after upload
     const ext = path.extname(file.originalname).toLowerCase();
-    cb(null, `temp-${Date.now()}${ext}`);
+    cb(null, `temp-${Date.now()}-${crypto.randomUUID()}${ext}`);
   },
 });
 

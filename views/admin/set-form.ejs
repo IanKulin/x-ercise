@@ -1,13 +1,4 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><%= mode === 'create' ? 'Create' : 'Edit' %> Exercise Set - X-ercise</title>
-    <link rel="stylesheet" href="/css/style.css">
-    <link rel="stylesheet" href="/css/admin.css">
-</head>
-<body>
+<%- include('../partials/head', { title: (mode === 'create' ? 'Create' : 'Edit') + ' Exercise Set - X-ercise', admin: true }) %>
     <div class="container">
         <header class="admin-header">
             <h1><%= mode === 'create' ? 'Create' : 'Edit' %> Exercise Set</h1>
@@ -17,7 +8,12 @@
         </header>
 
         <main class="admin-main">
-            <form id="setForm" class="set-form" data-mode="<%= mode %>"<% if (set && mode === 'edit') { %> data-set-id="<%= set.id %>"<% } %>>
+            <% if (error) { %>
+                <p class="form-error" role="alert"><%= error %></p>
+            <% } %>
+            <form id="setForm" class="set-form" method="post"
+                  action="<%= mode === 'edit' && set ? '/admin/sets/' + set.id : '/admin/sets' %>"
+                  enctype="multipart/form-data" data-mode="<%= mode %>">
                 <div class="form-section">
                     <h2>Set Details</h2>
 
@@ -31,7 +27,7 @@
                     <div class="form-group">
                         <label for="slug">Slug *</label>
                         <input type="text" id="slug" name="slug" required
-                               pattern="[a-z0-9-]+"
+                               pattern="[a-z0-9\-]+"
                                value="<%= set ? set.slug : '' %>"
                                placeholder="e.g., morning-warm-up">
                         <small>URL-friendly identifier (lowercase, numbers, hyphens only)</small>
@@ -42,66 +38,12 @@
                     <h2>Exercises</h2>
 
                     <div id="exercisesList">
-                        <% if (set && set.exercises && set.exercises.length > 0) { %>
-                            <% set.exercises.forEach((exercise, index) => { %>
-                                <div class="exercise-item" data-position="<%= index %>">
-                                    <div class="exercise-header">
-                                        <div class="reorder-buttons">
-                                            <button type="button" class="move-up" title="Move up">↑</button>
-                                            <button type="button" class="move-down" title="Move down">↓</button>
-                                        </div>
-                                        <span class="exercise-number">Exercise <%= index + 1 %></span>
-                                        <button type="button" class="btn btn-small btn-danger remove-exercise-btn">Remove</button>
-                                    </div>
-
-                                    <div class="form-group">
-                                        <label>Exercise Name *</label>
-                                        <input type="text" name="exerciseName" required
-                                               value="<%= exercise.name %>"
-                                               placeholder="e.g., Jumping Jacks">
-                                    </div>
-
-                                    <div class="form-row">
-                                        <div class="form-group">
-                                            <label>Duration (seconds) *</label>
-                                            <input type="number" name="exerciseDuration" required
-                                                   min="1" max="3600"
-                                                   value="<%= exercise.duration %>">
-                                        </div>
-
-                                        <div class="form-group">
-                                            <label>Image Slug</label>
-                                            <input type="text" name="exerciseImageSlug"
-                                                   pattern="[a-z0-9-_]+"
-                                                   value="<%= exercise.image_slug || '' %>"
-                                                   placeholder="e.g., jumping-jacks">
-                                        </div>
-                                    </div>
-
-                                    <div class="form-group">
-                                        <label>Description *</label>
-                                        <textarea name="exerciseDescription" required
-                                                  rows="2"><%= exercise.description %></textarea>
-                                    </div>
-
-                                    <div class="form-group">
-                                        <label>Image Upload</label>
-                                        <input type="file" name="exerciseImage" accept="image/*" class="exercise-image-upload">
-                                        <% if (exercise.image_slug) { %>
-                                            <div class="image-preview">
-                                                <img src="/images/<%= exercise.image_slug %>.png"
-                                                     alt="<%= exercise.name %>"
-                                                     data-image-slug="<%= exercise.image_slug %>"
-                                                     class="exercise-preview-image">
-                                            </div>
-                                        <% } %>
-                                    </div>
-                                </div>
-                            <% }); %>
-                        <% } %>
+                        <% (set && set.exercises ? set.exercises : []).forEach((exercise, index) => { %>
+                            <%- include('_exercise-item', { exercise, index }) %>
+                        <% }); %>
                     </div>
 
-                    <button type="button" class="btn btn-secondary" id="addExerciseBtn">+ Add Exercise</button>
+                    <button type="button" class="btn btn-secondary" id="addExerciseBtn" hidden>+ Add Exercise</button>
                 </div>
 
                 <div class="form-actions">
@@ -111,9 +53,10 @@
                     <a href="/admin" class="btn btn-secondary">Cancel</a>
                 </div>
             </form>
+
+            <template id="exerciseTemplate">
+                <%- include('_exercise-item', { exercise: { name: '', duration: 60, image_slug: '', description: '' }, index: '__INDEX__' }) %>
+            </template>
         </main>
     </div>
-
-    <script src="/js/admin.js"></script>
-</body>
-</html>
+<%- include('../partials/footer', { scripts: ['/js/admin.js'] }) %>

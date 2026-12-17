@@ -1,13 +1,4 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Dashboard - X-ercise</title>
-    <link rel="stylesheet" href="/css/style.css">
-    <link rel="stylesheet" href="/css/admin.css">
-</head>
-<body>
+<%- include('../partials/head', { title: 'Admin Dashboard - X-ercise', admin: true }) %>
     <div class="container">
         <header class="admin-header">
             <h1>X-ercise Admin</h1>
@@ -22,6 +13,9 @@
         </header>
 
         <main class="admin-main">
+            <% if (notice) { %>
+                <p class="notice" role="status"><%= notice %></p>
+            <% } %>
             <% if (sets.length === 0) { %>
                 <div class="empty-state">
                     <p>No exercise sets found.</p>
@@ -48,7 +42,9 @@
                                 <td class="actions">
                                     <a href="/admin/sets/<%= set.id %>/export" class="btn btn-small" download title="Export">📥</a>
                                     <a href="/admin/sets/<%= set.id %>/edit" class="btn btn-small" title="Edit">✏️</a>
-                                    <button class="btn btn-small btn-danger delete-btn" data-set-id="<%= set.id %>" data-set-name="<%= set.name %>" title="Delete">🗑️</button>
+                                    <form class="delete-form" method="post" action="/admin/sets/<%= set.id %>/delete" data-set-name="<%= set.name %>">
+                                        <button type="submit" class="btn btn-small btn-danger" title="Delete">🗑️</button>
+                                    </form>
                                 </td>
                             </tr>
                         <% }); %>
@@ -62,11 +58,9 @@
         <h2>Delete Exercise Set?</h2>
         <p id="deleteMessage"></p>
         <div class="modal-actions">
-            <button class="btn btn-secondary" id="cancelDeleteBtn">Cancel</button>
-            <button class="btn btn-danger" id="confirmDeleteBtn">Delete</button>
+            <button type="button" class="btn btn-secondary" id="cancelDeleteBtn">Cancel</button>
+            <button type="button" class="btn btn-danger" id="confirmDeleteBtn">Delete</button>
         </div>
     </dialog>
 
-    <script src="/js/dashboard.js"></script>
-</body>
-</html>
+<%- include('../partials/footer', { scripts: ['/js/dashboard.js'] }) %>

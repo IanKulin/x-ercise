@@ -1,0 +1,8 @@
+    <footer class="site-footer">
+      <small>X-ercise</small>
+    </footer>
+    <% (locals.scripts || []).forEach(src => { %>
+    <script src="<%= src %>"></script>
+    <% }); %>
+  </body>
+</html>

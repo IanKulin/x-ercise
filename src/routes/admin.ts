@@ -20,7 +20,7 @@ import {
   isValidImageSlug,
   deleteExerciseImage,
 } from "../middleware/upload.ts";
-import type { CreateSetRequest } from "../types.ts";
+import type { ExerciseRow } from "../types.ts";
 
 /**
  * Validates a slug format (lowercase alphanumeric with hyphens)
@@ -113,28 +113,125 @@ function validateImportData(data: unknown): { valid: boolean; error?: string } {
 
 const router = express.Router();
 
-/** Validates the create/update payload; returns an error message or null. */
-function validateSetPayload(body: CreateSetRequest): string | null {
-  const { name, slug, exercises } = body;
-  if (!name || !slug) return "Name and slug are required";
-  if (!isValidSlug(slug)) {
+interface ParsedExercise {
+  name: string;
+  duration: number;
+  imageSlug: string;
+  description: string;
+  file?: Express.Multer.File;
+}
+
+interface ParsedSetForm {
+  name: string;
+  slug: string;
+  exercises: ParsedExercise[];
+}
+
+function formString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Parses the multipart set form: `name`, `slug`, `exercises[i][name|duration|
+ * imageSlug|description]` text fields and `exercises[i][image]` file fields.
+ * Gaps in the indices are tolerated; exercises keep their index order.
+ */
+function parseSetForm(req: Request): ParsedSetForm {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const rawExercises =
+    body.exercises && typeof body.exercises === "object"
+      ? Object.entries(body.exercises as Record<string, unknown>)
+      : [];
+
+  const filesByIndex = new Map<string, Express.Multer.File>();
+  for (const file of (req.files as Express.Multer.File[] | undefined) ?? []) {
+    const match = /^exercises\[(\d+)\]\[image\]$/.exec(file.fieldname);
+    if (match?.[1] !== undefined) filesByIndex.set(match[1], file);
+  }
+
+  const exercises = rawExercises
+    .sort(([a], [b]) => Number(a) - Number(b))
+    .map(([index, raw]) => {
+      const fields = (raw ?? {}) as Record<string, unknown>;
+      const name = formString(fields.name);
+      const file = filesByIndex.get(index);
+      let imageSlug = formString(fields.imageSlug);
+      // An uploaded image with no slug gets one derived from the name
+      if (file && !imageSlug) imageSlug = slugify(name);
+      return {
+        name,
+        duration: Number(formString(fields.duration)),
+        imageSlug,
+        description: formString(fields.description),
+        file,
+      };
+    });
+
+  return {
+    name: formString(body.name),
+    slug: formString(body.slug),
+    exercises,
+  };
+}
+
+/** Validates the parsed form; returns an error message or null. */
+function validateSetForm(form: ParsedSetForm): string | null {
+  if (!form.name || !form.slug) return "Name and slug are required";
+  if (!isValidSlug(form.slug)) {
     return "Invalid slug format. Use lowercase letters, numbers, and hyphens only";
   }
-  if (!exercises || !Array.isArray(exercises) || exercises.length === 0) {
-    return "At least one exercise is required";
-  }
-  for (const exercise of exercises) {
+  if (form.exercises.length === 0) return "At least one exercise is required";
+  for (const exercise of form.exercises) {
     if (!exercise.name || !exercise.duration || !exercise.description) {
       return "Each exercise must have name, duration, and description";
     }
-    if (exercise.duration <= 0 || exercise.duration > 3600) {
+    if (
+      !Number.isInteger(exercise.duration) ||
+      exercise.duration < 1 ||
+      exercise.duration > 3600
+    ) {
       return "Duration must be between 1 and 3600 seconds";
+    }
+    if (exercise.file && !exercise.imageSlug) {
+      return "An image slug is required to upload an image";
     }
     if (exercise.imageSlug && !isValidImageSlug(exercise.imageSlug)) {
       return "Invalid image slug format";
     }
   }
   return null;
+}
+
+/** Shapes the submitted form like a stored set, so the form can be re-rendered. */
+function formToViewSet(form: ParsedSetForm, id?: number) {
+  return {
+    id,
+    name: form.name,
+    slug: form.slug,
+    exercises: form.exercises.map(
+      (e) =>
+        ({
+          name: e.name,
+          duration: Number.isNaN(e.duration) ? "" : e.duration,
+          image_slug: e.imageSlug,
+          description: e.description,
+        }) as unknown as ExerciseRow,
+    ),
+  };
+}
+
+/** Removes any multer temp files still on disk (renamed ones are already gone). */
+function removeTempFiles(req: Request): void {
+  for (const file of (req.files as Express.Multer.File[] | undefined) ?? []) {
+    fs.rmSync(file.path, { force: true });
+  }
 }
 
 function isConstraintError(error: unknown): boolean {
@@ -146,122 +243,124 @@ function isConstraintError(error: unknown): boolean {
   );
 }
 
+/** Moves an uploaded temp file to its final `<imageSlug>.<ext>` name. */
+function storeExerciseImage(exercise: ParsedExercise): void {
+  const file = exercise.file;
+  if (!file) return;
+  const newFilename = `${exercise.imageSlug}${path.extname(file.filename)}`;
+  // Replace any existing image for this slug (possibly with another extension)
+  deleteExerciseImage(exercise.imageSlug);
+  fs.renameSync(file.path, path.join(path.dirname(file.path), newFilename));
+  logger.info(`Uploaded exercise image: ${newFilename}`);
+}
+
+const NOTICES: Record<string, string> = {
+  created: "Set created.",
+  updated: "Set updated.",
+  deleted: "Set deleted.",
+};
+
 // Admin dashboard - list all sets
 router.get("/", (req: Request, res: Response) => {
-  res.render("admin/dashboard", { sets: dbListSetsWithCounts() });
+  let notice: string | null = null;
+  if (typeof req.query.saved === "string") {
+    notice = NOTICES[req.query.saved] ?? null;
+  } else if (req.query.imported === "true") {
+    notice = `Set imported as "${String(req.query.slug ?? "")}".`;
+  }
+  res.render("admin/dashboard", { sets: dbListSetsWithCounts(), notice });
 });
 
 // Render create set form
 router.get("/sets/new", (req: Request, res: Response) => {
-  res.render("admin/set-form", { set: null, mode: "create" });
+  res.render("admin/set-form", { set: null, mode: "create", error: null });
 });
 
 // Render edit set form
 router.get("/sets/:id/edit", (req: Request, res: Response) => {
   const set = dbGetSetWithExercises(parseInt(String(req.params.id)));
   if (!set) throw httpError(404, "Set not found");
-  res.render("admin/set-form", { set, mode: "edit" });
+  res.render("admin/set-form", { set, mode: "edit", error: null });
 });
 
-// Get all sets (API endpoint)
-router.get("/api/sets", (req: Request, res: Response) => {
-  res.json(dbListSetsWithCounts());
-});
+/**
+ * Shared create/update handler. Validation failures re-render the form with
+ * the user's input preserved; success redirects (Post/Redirect/Get).
+ */
+function saveSet(req: Request, res: Response, setId?: number): void {
+  const mode = setId === undefined ? "create" : "edit";
+  const form = parseSetForm(req);
 
-// Get single set with exercises (API endpoint)
-router.get("/api/sets/:id", (req: Request, res: Response) => {
-  const set = dbGetSetWithExercises(parseInt(String(req.params.id)));
-  if (!set) throw httpError(404, "Set not found");
-  res.json(set);
-});
+  const fail = (error: string) => {
+    removeTempFiles(req);
+    res.status(400).render("admin/set-form", {
+      set: formToViewSet(form, setId),
+      mode,
+      error,
+    });
+  };
 
-// Create new set
-router.post("/sets", (req: Request, res: Response) => {
-  const body = req.body as CreateSetRequest;
-  const validationError = validateSetPayload(body);
-  if (validationError) throw httpError(400, validationError);
+  const validationError = validateSetForm(form);
+  if (validationError) return fail(validationError);
 
-  let setId: number;
-  try {
-    setId = dbCreateSet(body);
-  } catch (error) {
-    if (isConstraintError(error)) {
-      throw httpError(400, "A set with this slug already exists");
-    }
-    throw error;
-  }
-  logger.info(`Created set: ${body.name} (${body.exercises.length} exercises)`);
-
-  res.status(201).json({
-    success: true,
-    id: setId,
-    message: "Set created successfully",
-  });
-});
-
-// Update existing set
-router.put("/sets/:id", (req: Request, res: Response) => {
-  const setId = parseInt(String(req.params.id));
-  const body = req.body as CreateSetRequest;
-  const validationError = validateSetPayload(body);
-  if (validationError) throw httpError(400, validationError);
-
-  let result;
-  try {
-    result = dbUpdateSet(setId, body);
-  } catch (error) {
-    if (isConstraintError(error)) {
-      throw httpError(400, "A set with this slug already exists");
-    }
-    throw error;
-  }
-  if (!result) throw httpError(404, "Set not found");
-  // Clean up images that are no longer used
-  const newImageSlugs = new Set(
-    body.exercises.map((e) => e.imageSlug).filter(Boolean),
-  );
-  for (const slug of result.previousImageSlugs) {
-    if (!newImageSlugs.has(slug)) {
-      deleteExerciseImage(slug);
-    }
-  }
-
-  logger.info(`Updated set: ${body.name} (${body.exercises.length} exercises)`);
-
-  res.json({
-    success: true,
-    message: "Set updated successfully",
-  });
-});
-
-// Export set as JSON
-router.get("/sets/:id/export", (req: Request, res: Response) => {
-  const set = dbGetSetById(parseInt(String(req.params.id)));
-  if (!set) throw httpError(404, "Set not found");
-  const exercises = dbGetExercisesForSet(set.id);
-
-  // Transform to export format (exclude DB-specific fields)
-  const exportData = {
-    name: set.name,
-    slug: set.slug,
-    exercises: exercises.map((ex) => ({
-      name: ex.name,
-      imageSlug: ex.image_slug || undefined,
-      duration: ex.duration,
-      description: ex.description,
-      position: ex.position,
+  const input = {
+    name: form.name,
+    slug: form.slug,
+    exercises: form.exercises.map((e, position) => ({
+      name: e.name,
+      duration: e.duration,
+      description: e.description,
+      imageSlug: e.imageSlug || null,
+      position,
     })),
   };
 
-  res.setHeader("Content-Type", "application/json");
-  res.setHeader(
-    "Content-Disposition",
-    `attachment; filename="${set.slug}.json"`,
-  );
-  res.json(exportData);
+  try {
+    if (setId === undefined) {
+      dbCreateSet(input);
+      logger.info(
+        `Created set: ${form.name} (${form.exercises.length} exercises)`,
+      );
+    } else {
+      const result = dbUpdateSet(setId, input);
+      if (!result) {
+        removeTempFiles(req);
+        throw httpError(404, "Set not found");
+      }
+      // Clean up images that are no longer used
+      const kept = new Set(form.exercises.map((e) => e.imageSlug));
+      for (const slug of result.previousImageSlugs) {
+        if (!kept.has(slug)) deleteExerciseImage(slug);
+      }
+      logger.info(
+        `Updated set: ${form.name} (${form.exercises.length} exercises)`,
+      );
+    }
+  } catch (error) {
+    if (isConstraintError(error)) {
+      return fail("A set with this slug already exists");
+    }
+    removeTempFiles(req);
+    throw error;
+  }
+
+  try {
+    form.exercises.forEach(storeExerciseImage);
+  } finally {
+    removeTempFiles(req);
+  }
+
+  res.redirect(`/admin?saved=${setId === undefined ? "created" : "updated"}`);
+}
+
+// Create new set (multipart form: fields plus per-exercise image files)
+// TODO(auth): add CSRF protection to this form handler once sessions exist
+router.post("/sets", upload.any(), (req: Request, res: Response) => {
+  saveSet(req, res);
 });
 
-// Import set from JSON
+// Import set from JSON (must be registered before the "/sets/:id" route)
+// TODO(auth): add CSRF protection to this form handler once sessions exist
 router.post(
   "/sets/import",
   jsonUpload.single("setFile"),
@@ -315,8 +414,20 @@ router.post(
   },
 );
 
+// Update existing set
+// TODO(auth): add CSRF protection to this form handler once sessions exist
+router.post("/sets/:id", upload.any(), (req: Request, res: Response) => {
+  const setId = parseInt(String(req.params.id));
+  if (Number.isNaN(setId) || !dbGetSetById(setId)) {
+    removeTempFiles(req);
+    throw httpError(404, "Set not found");
+  }
+  saveSet(req, res, setId);
+});
+
 // Delete set
-router.delete("/sets/:id", (req: Request, res: Response) => {
+// TODO(auth): add CSRF protection to this form handler once sessions exist
+router.post("/sets/:id/delete", (req: Request, res: Response) => {
   const setId = parseInt(String(req.params.id));
   const result = dbDeleteSet(setId);
 
@@ -328,48 +439,34 @@ router.delete("/sets/:id", (req: Request, res: Response) => {
 
   logger.info(`Deleted set ID: ${setId}`);
 
-  res.json({
-    success: true,
-    message: "Set deleted successfully",
-  });
+  res.redirect("/admin?saved=deleted");
 });
 
-// Upload exercise image
-router.post(
-  "/exercises/upload",
-  upload.single("image"),
-  (req: Request, res: Response) => {
-    if (!req.file) throw httpError(400, "No file uploaded");
+// Export set as JSON
+router.get("/sets/:id/export", (req: Request, res: Response) => {
+  const set = dbGetSetById(parseInt(String(req.params.id)));
+  if (!set) throw httpError(404, "Set not found");
+  const exercises = dbGetExercisesForSet(set.id);
 
-    const imageSlug = req.body.imageSlug;
+  // Transform to export format (exclude DB-specific fields)
+  const exportData = {
+    name: set.name,
+    slug: set.slug,
+    exercises: exercises.map((ex) => ({
+      name: ex.name,
+      imageSlug: ex.image_slug || undefined,
+      duration: ex.duration,
+      description: ex.description,
+      position: ex.position,
+    })),
+  };
 
-    if (!imageSlug || !isValidImageSlug(imageSlug)) {
-      // Delete the temp file
-      fs.unlinkSync(req.file.path);
-      throw httpError(400, "Valid imageSlug is required");
-    }
-
-    // Rename file from temp name to proper imageSlug name
-    const ext = path.extname(req.file.filename);
-    const newFilename = `${imageSlug}${ext}`;
-    const oldPath = req.file.path;
-    const newPath = path.join(path.dirname(oldPath), newFilename);
-
-    // Delete old file with same imageSlug if it exists
-    deleteExerciseImage(imageSlug);
-
-    // Rename temp file to proper name
-    fs.renameSync(oldPath, newPath);
-
-    logger.info(`Uploaded exercise image: ${newFilename}`);
-
-    res.json({
-      success: true,
-      filename: newFilename,
-      path: `/images/${newFilename}`,
-      imageSlug: imageSlug,
-    });
-  },
-);
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="${set.slug}.json"`,
+  );
+  res.json(exportData);
+});
 
 export default router;

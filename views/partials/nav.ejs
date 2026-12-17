@@ -1,0 +1,4 @@
+<nav class="site-nav" aria-label="Main">
+  <a href="/" <% if (currentPath === '/') { %>aria-current="page"<% } %>>X-ercise</a>
+  <a href="/admin" <% if (currentPath.startsWith('/admin')) { %>aria-current="page"<% } %>>Admin</a>
+</nav>

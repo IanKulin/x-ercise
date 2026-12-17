@@ -9,6 +9,8 @@ import express, {
 import logger from "./logger.ts";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
+import crypto from "crypto";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import publicRoutes from "./routes/public.ts";
@@ -19,6 +21,23 @@ import { resolveTrustProxy } from "./trustProxy.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const STYLESHEETS = ["common", "style", "admin"] as const;
+const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+
+/** Content hash of each stylesheet, computed once at boot for cache busting. */
+function hashStylesheets(publicDir: string): Record<string, string> {
+  const hashes: Record<string, string> = {};
+  for (const name of STYLESHEETS) {
+    const content = fs.readFileSync(path.join(publicDir, "css", `${name}.css`));
+    hashes[name] = crypto
+      .createHash("sha256")
+      .update(content)
+      .digest("hex")
+      .slice(0, 10);
+  }
+  return hashes;
+}
 
 /**
  * Builds the Express app. No side effects: does not listen, register signal
@@ -39,17 +58,36 @@ export function createApp(): Express {
   // Health check: mounted before the global limiter (has its own)
   app.use(healthRoutes);
 
+  // Stylesheets: hashed at boot (?v=<hash> in views/partials/head.ejs) so they
+  // can be cached for a year. Registered before express.static.
+  const publicDir = path.join(__dirname, "../public");
+  app.locals.cssHash = hashStylesheets(publicDir);
+  for (const name of STYLESHEETS) {
+    app.get(`/css/${name}.css`, (_req, res) => {
+      res.sendFile(path.join(publicDir, "css", `${name}.css`), {
+        maxAge: ONE_YEAR_MS,
+        immutable: true,
+      });
+    });
+  }
+
   // Serve static files
-  app.use(express.static(path.join(__dirname, "../public")));
+  app.use(express.static(publicDir));
   // Serve exercise images from data/images/exercises at /images URL path
   app.use(
     "/images",
     express.static(path.join(__dirname, "../data/images/exercises")),
   );
 
-  // Parse JSON (still used by the admin UI until Phase 5) and URL-encoded bodies
-  app.use(express.json());
+  // Form bodies (multipart is handled per-route by multer)
   app.use(express.urlencoded({ extended: true }));
+
+  // Shared template locals; pages override `title` via the head partial
+  app.use((req, res, next) => {
+    res.locals.title = "X-ercise";
+    res.locals.currentPath = req.path;
+    next();
+  });
 
   // Per-IP limiter for write routes only (reads are unaffected)
   const writeLimiter = rateLimit({
@@ -95,7 +133,7 @@ export function createApp(): Express {
             ? (err.stack ?? err.message)
             : "Something went wrong.";
 
-      // fetch() callers (completions, admin UI) ask for JSON explicitly
+      // fetch() callers (completions) ask for JSON explicitly
       if (req.accepts(["html", "json"]) === "json") {
         res.status(status).json({ error: message });
         return;

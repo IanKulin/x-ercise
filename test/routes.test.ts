@@ -102,9 +102,9 @@ describe("API Tests", () => {
       const response = await fetch(`${BASE}/completions`, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
+          "Content-Type": "application/x-www-form-urlencoded",
         },
-        body: JSON.stringify({ set_slug: "morning-warm-up" }),
+        body: new URLSearchParams({ set_slug: "morning-warm-up" }),
       });
       assert.strictEqual(response.status, 201);
       const body = await response.json();
@@ -115,9 +115,9 @@ describe("API Tests", () => {
       const response = await fetch(`${BASE}/completions`, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
+          "Content-Type": "application/x-www-form-urlencoded",
         },
-        body: JSON.stringify({}),
+        body: new URLSearchParams({}),
       });
       assert.strictEqual(response.status, 400);
     });

@@ -1,12 +1,4 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>X-ercise - <%= set.name %></title>
-    <link rel="stylesheet" href="/css/style.css" />
-  </head>
-  <body>
+<%- include('partials/head', { title: 'X-ercise - ' + set.name }) %>
     <a href="/">&larr; Back to Sets</a>
     <h1><%= set.name %></h1>
 
@@ -23,9 +15,9 @@
       </div>
 
       <!-- Timer view (hidden by default) -->
-      <div id="timer-view" class="hidden">
+      <div id="timer-view" hidden>
         <h2 id="current-exercise-name"></h2>
-        <div id="exercise-image-container" class="hidden">
+        <div id="exercise-image-container" hidden>
           <img id="exercise-image" alt="Exercise demonstration" />
         </div>
         <p id="current-exercise-description"></p>
@@ -37,7 +29,7 @@
       </div>
 
       <!-- Confirmation view (hidden by default) -->
-      <div id="confirmation-view" class="hidden">
+      <div id="confirmation-view" hidden>
         <h2>Did you complete this set?</h2>
         <p>Please confirm if you finished all exercises.</p>
         <div class="flex-center">
@@ -51,13 +43,13 @@
       </div>
 
       <!-- Completion view (hidden by default) -->
-      <div id="completion-view" class="hidden">
+      <div id="completion-view" hidden>
         <h2>Set Complete!</h2>
         <p>Well done!</p>
       </div>
 
       <!-- Cancellation view (hidden by default) -->
-      <div id="cancellation-view" class="hidden">
+      <div id="cancellation-view" hidden>
         <h2>No problem!</h2>
         <p>Thanks for giving it a try. Come back when you're ready!</p>
         <a href="/" class="btn">Back to Sets</a>
@@ -65,8 +57,6 @@
     </div>
 
     <script id="exercise-data" type="application/json">
-      <%- JSON.stringify(set) %>
+      <%- JSON.stringify(set).replace(/</g, '\\u003c') %>
     </script>
-    <script src="/js/timer.js"></script>
-  </body>
-</html>
+<%- include('partials/footer', { scripts: ['/js/timer.js'] }) %>
