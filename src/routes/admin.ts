@@ -1,6 +1,7 @@
 import express, { type Request, type Response } from "express";
 import fs from "fs";
 import path from "path";
+import sharp from "sharp";
 import logger from "../logger.ts";
 import { httpError } from "../errors.ts";
 import {
@@ -35,6 +36,8 @@ interface ParsedExercise {
   imageSlug: string;
   description: string;
   file?: Express.Multer.File;
+  /** Path of the webp conversion of `file`, once made */
+  converted?: string;
 }
 
 interface ParsedSetForm {
@@ -140,7 +143,25 @@ function formToViewSet(form: ParsedSetForm, id?: number) {
 function removeTempFiles(req: Request): void {
   for (const file of (req.files as Express.Multer.File[] | undefined) ?? []) {
     fs.rmSync(file.path, { force: true });
+    fs.rmSync(convertedPath(file), { force: true });
   }
+}
+
+const MAX_IMAGE_WIDTH = 1200;
+
+function convertedPath(file: Express.Multer.File): string {
+  return `${file.path}.webp`;
+}
+
+/** Converts an uploaded image to webp next to its temp file. */
+async function convertToWebp(file: Express.Multer.File): Promise<string> {
+  const out = convertedPath(file);
+  await sharp(file.path, { animated: true })
+    .rotate()
+    .resize({ width: MAX_IMAGE_WIDTH, withoutEnlargement: true })
+    .webp({ quality: 80 })
+    .toFile(out);
+  return out;
 }
 
 function isConstraintError(error: unknown): boolean {
@@ -152,14 +173,16 @@ function isConstraintError(error: unknown): boolean {
   );
 }
 
-/** Moves an uploaded temp file to its final `<imageSlug>.<ext>` name. */
+/** Moves the converted upload to its final `<imageSlug>.webp` name. */
 function storeExerciseImage(exercise: ParsedExercise): void {
-  const file = exercise.file;
-  if (!file) return;
-  const newFilename = `${exercise.imageSlug}${path.extname(file.filename)}`;
-  // Replace any existing image for this slug (possibly with another extension)
+  if (!exercise.file || !exercise.converted) return;
+  const newFilename = `${exercise.imageSlug}.webp`;
+  // Replace any existing image for this slug (possibly a legacy format)
   deleteExerciseImage(exercise.imageSlug);
-  fs.renameSync(file.path, path.join(path.dirname(file.path), newFilename));
+  fs.renameSync(
+    exercise.converted,
+    path.join(path.dirname(exercise.file.path), newFilename),
+  );
   logger.info(`Uploaded exercise image: ${newFilename}`);
 }
 
@@ -196,7 +219,11 @@ router.get("/sets/:id/edit", (req: Request, res: Response) => {
  * Shared create/update handler. Validation failures re-render the form with
  * the user's input preserved; success redirects (Post/Redirect/Get).
  */
-function saveSet(req: Request, res: Response, setId?: number): void {
+async function saveSet(
+  req: Request,
+  res: Response,
+  setId?: number,
+): Promise<void> {
   const mode = setId === undefined ? "create" : "edit";
   const form = parseSetForm(req);
 
@@ -211,6 +238,16 @@ function saveSet(req: Request, res: Response, setId?: number): void {
 
   const validationError = validateSetForm(form);
   if (validationError) return fail(validationError);
+
+  // Convert uploads before touching the DB so an unreadable image is a 400
+  try {
+    for (const exercise of form.exercises) {
+      if (exercise.file)
+        exercise.converted = await convertToWebp(exercise.file);
+    }
+  } catch {
+    return fail("An uploaded file could not be read as an image");
+  }
 
   const input = {
     name: form.name,
@@ -264,8 +301,8 @@ function saveSet(req: Request, res: Response, setId?: number): void {
 
 // Create new set (multipart form: fields plus per-exercise image files)
 // TODO(auth): add CSRF protection to this form handler once sessions exist
-router.post("/sets", upload.any(), (req: Request, res: Response) => {
-  saveSet(req, res);
+router.post("/sets", upload.any(), async (req: Request, res: Response) => {
+  await saveSet(req, res);
 });
 
 // Import set from JSON (must be registered before the "/sets/:id" route)
@@ -325,13 +362,13 @@ router.post(
 
 // Update existing set
 // TODO(auth): add CSRF protection to this form handler once sessions exist
-router.post("/sets/:id", upload.any(), (req: Request, res: Response) => {
+router.post("/sets/:id", upload.any(), async (req: Request, res: Response) => {
   const setId = parseInt(String(req.params.id));
   if (Number.isNaN(setId) || !dbGetSetById(setId)) {
     removeTempFiles(req);
     throw httpError(404, "Set not found");
   }
-  saveSet(req, res, setId);
+  await saveSet(req, res, setId);
 });
 
 // Delete set

@@ -34,20 +34,9 @@ function addExercise() {
   updateExercises();
 }
 
-// Image previews try each supported extension in turn
+// Hide the preview if the image is missing
 function handleImageError(img) {
-  const imageSlug = img.dataset.imageSlug;
-  if (!imageSlug) return;
-
-  const supportedFormats = ["jpg", "png", "webp", "gif"];
-  const currentExt = img.src.split(".").pop().split("?")[0];
-  const currentIndex = supportedFormats.indexOf(currentExt);
-
-  if (currentIndex < supportedFormats.length - 1) {
-    img.src = `/images/${imageSlug}.${supportedFormats[currentIndex + 1]}`;
-  } else {
-    img.hidden = true;
-  }
+  img.hidden = true;
 }
 
 document.addEventListener("DOMContentLoaded", () => {

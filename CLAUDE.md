@@ -49,12 +49,13 @@ CI order (`.github/workflows/ci.yml`): install, `playwright install chromium`, `
 
 Copy `.env.example` to `.env`.
 
-| Variable      | Default | Notes                                                                                        |
-| ------------- | ------- | -------------------------------------------------------------------------------------------- |
-| `PORT`        | `3000`  | Listen port                                                                                  |
-| `DB_DIR`      | `data`  | Directory holding `app.db`; `:memory:` gives an in-memory DB (unit tests)                    |
-| `TRUST_PROXY` | none    | **Required**, the app fails closed without it. `1` behind one proxy, `0` if exposed directly |
-| `NODE_ENV`    | unset   | Unset means production; `development` shows stack traces                                     |
+| Variable      | Default | Notes                                                                                                 |
+| ------------- | ------- | ----------------------------------------------------------------------------------------------------- |
+| `PORT`        | `3000`  | Listen port                                                                                           |
+| `DB_DIR`      | `data`  | Directory holding `app.db`; `:memory:` gives an in-memory DB (unit tests)                             |
+| `TRUST_PROXY` | none    | **Required**, the app fails closed without it. `1` behind one proxy, `0` if exposed directly          |
+| `ALLOW_HTTP`  | unset   | `1` serves plain HTTP: drops CSP `upgrade-insecure-requests` and HSTS. Unset = secure Helmet defaults |
+| `NODE_ENV`    | unset   | Unset means production; `development` shows stack traces                                              |
 
 ## Architecture
 

@@ -17,12 +17,13 @@ This is a web app for timing 'sets' of exercises and keeping track of when they 
 
 Copy `.env.example` to `.env` and adjust:
 
-| Variable      | Default | Notes                                                                                                                    |
-| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `PORT`        | `3000`  | Port to listen on                                                                                                        |
-| `DB_DIR`      | `data`  | Directory holding `app.db` (created if missing). `:memory:` gives an in-memory database, used by tests                   |
-| `TRUST_PROXY` | none    | **Required**; the app refuses to start without it. `1` behind a single reverse proxy, `0` if exposed directly to clients |
-| `NODE_ENV`    | unset   | Unset means production; set `development` for stack traces                                                               |
+| Variable      | Default | Notes                                                                                                                                   |
+| ------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`        | `3000`  | Port to listen on                                                                                                                       |
+| `DB_DIR`      | `data`  | Directory holding `app.db` (created if missing). `:memory:` gives an in-memory database, used by tests                                  |
+| `TRUST_PROXY` | none    | **Required**; the app refuses to start without it. `1` behind a single reverse proxy, `0` if exposed directly to clients                |
+| `ALLOW_HTTP`  | unset   | Set to `1` to serve over plain HTTP with no TLS. Drops the CSP `upgrade-insecure-requests` directive and HSTS; leave unset behind HTTPS |
+| `NODE_ENV`    | unset   | Unset means production; set `development` for stack traces                                                                              |
 
 `DATABASE_PATH` is no longer used; use `DB_DIR`.
 

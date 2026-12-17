@@ -50,7 +50,19 @@ export function createApp(): Express {
   // Fails closed: throws if TRUST_PROXY is unset
   app.set("trust proxy", resolveTrustProxy(process.env.TRUST_PROXY));
 
-  app.use(helmet());
+  // Secure by default. ALLOW_HTTP=1 is for plain-HTTP deployments (e.g. a LAN
+  // host with no TLS): the default CSP's upgrade-insecure-requests would make
+  // browsers rewrite same-origin links and assets to https:// and fail.
+  app.use(
+    process.env.ALLOW_HTTP === "1"
+      ? helmet({
+          contentSecurityPolicy: {
+            directives: { "upgrade-insecure-requests": null },
+          },
+          strictTransportSecurity: false,
+        })
+      : helmet(),
+  );
 
   // Set up EJS
   app.set("view engine", "ejs");

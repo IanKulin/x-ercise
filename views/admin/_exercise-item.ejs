@@ -44,7 +44,7 @@
     <input type="file" name="exercises[<%= index %>][image]" accept="image/*">
     <% if (exercise.image_slug) { %>
       <div class="image-preview">
-        <img src="/images/<%= exercise.image_slug %>.png"
+        <img src="/images/<%= exercise.image_slug %>.webp"
              alt="<%= exercise.name %>"
              data-image-slug="<%= exercise.image_slug %>"
              class="exercise-preview-image">

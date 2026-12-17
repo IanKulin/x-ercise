@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { createApp } from "../../src/app.ts";
 import { openDbs, closeDbs, appDb as db } from "../../src/db.ts";
 import { seedTestData } from "./seed-test-data.ts";
+import sharp from "sharp";
 
 let BASE = "";
 
@@ -504,6 +505,61 @@ describe("API Tests", () => {
       // Cleanup
       db.prepare("DELETE FROM exercise_sets WHERE slug = ?").run(
         "test-import-no-images",
+      );
+    });
+  });
+
+  describe("POST /admin/sets (image upload)", () => {
+    function setForm(file: Blob, slug: string): FormData {
+      const form = new FormData();
+      form.set("name", "Upload Set");
+      form.set("slug", slug);
+      form.set("exercises[0][name]", "Squat");
+      form.set("exercises[0][duration]", "30");
+      form.set("exercises[0][imageSlug]", `${slug}-img`);
+      form.set("exercises[0][description]", "Squat down");
+      form.set("exercises[0][image]", file, "squat.png");
+      return form;
+    }
+
+    it("converts an uploaded PNG to webp and serves it", async () => {
+      const png = await sharp({
+        create: { width: 8, height: 8, channels: 3, background: "#f00" },
+      })
+        .png()
+        .toBuffer();
+      const res = await fetch(`${BASE}/admin/sets`, {
+        method: "POST",
+        body: setForm(
+          new Blob([new Uint8Array(png)], { type: "image/png" }),
+          "upload-ok",
+        ),
+        redirect: "manual",
+      });
+      assert.strictEqual(res.status, 302);
+
+      const img = await fetch(`${BASE}/images/upload-ok-img.webp`);
+      assert.strictEqual(img.status, 200);
+      assert.strictEqual(img.headers.get("content-type"), "image/webp");
+      assert.strictEqual(
+        (await fetch(`${BASE}/images/upload-ok-img.png`)).status,
+        404,
+      );
+    });
+
+    it("rejects a file that is not a valid image and saves nothing", async () => {
+      const res = await fetch(`${BASE}/admin/sets`, {
+        method: "POST",
+        body: setForm(
+          new Blob(["not an image"], { type: "image/png" }),
+          "upload-bad",
+        ),
+      });
+      assert.strictEqual(res.status, 400);
+      assert.ok(
+        !db
+          .prepare("SELECT 1 FROM exercise_sets WHERE slug = ?")
+          .get("upload-bad"),
       );
     });
   });

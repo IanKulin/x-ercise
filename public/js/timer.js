@@ -57,46 +57,15 @@ document.addEventListener("DOMContentLoaded", () => {
   // --- End Web Audio API Setup ---
 
   // --- Image Loading ---
-  const imageCache = new Map();
-  const supportedFormats = ["webp", "jpg", "png", "gif"];
-
-  function loadExerciseImage(slug) {
-    if (!slug) return Promise.resolve(null);
-    if (imageCache.has(slug)) return Promise.resolve(imageCache.get(slug));
-
-    return new Promise((resolve) => {
-      let formatIndex = 0;
-      function tryNextFormat() {
-        if (formatIndex >= supportedFormats.length) {
-          imageCache.set(slug, null);
-          resolve(null);
-          return;
-        }
-        const format = supportedFormats[formatIndex];
-        const imagePath = `/images/${slug}.${format}`;
-        const img = new Image();
-        img.onload = () => {
-          imageCache.set(slug, imagePath);
-          resolve(imagePath);
-        };
-        img.onerror = () => {
-          formatIndex++;
-          tryNextFormat();
-        };
-        img.src = imagePath;
-      }
-      tryNextFormat();
-    });
+  // Exercise images are always stored as <slug>.webp
+  function imagePathFor(slug) {
+    return `/images/${slug}.webp`;
   }
 
-  function preloadExerciseImages() {
-    exerciseSet.exercises.forEach((exercise) => {
-      if (exercise.imageSlug) loadExerciseImage(exercise.imageSlug);
-    });
-  }
-
-  // Preload images when page loads
-  preloadExerciseImages();
+  // Warm the browser cache so images show instantly mid-set
+  exerciseSet.exercises.forEach((exercise) => {
+    if (exercise.imageSlug) new Image().src = imagePathFor(exercise.imageSlug);
+  });
   // --- End Image Loading ---
 
   startBtn.addEventListener("click", () => {
@@ -129,14 +98,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // Handle exercise image
     if (exercise.imageSlug) {
-      loadExerciseImage(exercise.imageSlug).then((imagePath) => {
-        if (imagePath) {
-          exerciseImage.src = imagePath;
-          exerciseImageContainer.hidden = false;
-        } else {
-          exerciseImageContainer.hidden = true;
-        }
-      });
+      exerciseImage.onerror = () => {
+        exerciseImageContainer.hidden = true;
+      };
+      exerciseImage.src = imagePathFor(exercise.imageSlug);
+      exerciseImageContainer.hidden = false;
     } else {
       exerciseImageContainer.hidden = true;
     }
