@@ -140,7 +140,7 @@ export default (logger: Logger): Router => {
   // Render edit set form
   router.get("/sets/:id/edit", (req: Request, res: Response) => {
     try {
-      const setId = parseInt(req.params.id!);
+      const setId = parseInt(String(req.params.id));
 
       // Fetch set
       const setStmt = db.prepare("SELECT * FROM exercise_sets WHERE id = ?");
@@ -194,7 +194,7 @@ export default (logger: Logger): Router => {
   // Get single set with exercises (API endpoint)
   router.get("/api/sets/:id", (req: Request, res: Response) => {
     try {
-      const setId = parseInt(req.params.id!);
+      const setId = parseInt(String(req.params.id));
 
       // Fetch set
       const setStmt = db.prepare("SELECT * FROM exercise_sets WHERE id = ?");
@@ -324,7 +324,7 @@ export default (logger: Logger): Router => {
   // Update existing set
   router.put("/sets/:id", (req: Request, res: Response) => {
     try {
-      const setId = parseInt(req.params.id!);
+      const setId = parseInt(String(req.params.id));
       const { name, slug, exercises } = req.body as CreateSetRequest;
 
       // Validation (same as create)
@@ -451,7 +451,7 @@ export default (logger: Logger): Router => {
   // Export set as JSON
   router.get("/sets/:id/export", (req: Request, res: Response) => {
     try {
-      const setId = parseInt(req.params.id!);
+      const setId = parseInt(String(req.params.id));
 
       // Fetch set
       const setStmt = db.prepare("SELECT * FROM exercise_sets WHERE id = ?");
@@ -596,7 +596,7 @@ export default (logger: Logger): Router => {
   // Delete set
   router.delete("/sets/:id", (req: Request, res: Response) => {
     try {
-      const setId = parseInt(req.params.id!);
+      const setId = parseInt(String(req.params.id));
 
       // Get exercises to clean up images
       const exercisesStmt = db.prepare(

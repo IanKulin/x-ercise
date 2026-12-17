@@ -1,5 +1,5 @@
-# Use Node.js 22 or later for --experimental-strip-types support
-FROM --platform=linux/amd64 node:24-alpine
+# Node 26 runs TypeScript natively
+FROM --platform=linux/amd64 node:26-alpine
 
 # Set working directory
 WORKDIR /app

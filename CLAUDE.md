@@ -8,7 +8,7 @@ X-ercise is a web application for timing sets of exercises and tracking when the
 
 ## Tech Stack
 
-- **Runtime**: Node.js with `--experimental-strip-types` flag (native TypeScript execution)
+- **Runtime**: Node.js with native TypeScript execution (Node 26, no flag)
 - **Framework**: Express 5 (note: using v5, not v4)
 - **Database**: SQLite via better-sqlite3
 - **Views**: EJS templates
@@ -36,7 +36,7 @@ DATABASE_PATH=:memory: npm start
 DATABASE_PATH=/path/to/custom.db npm start
 
 # Run single test file
-DATABASE_PATH=:memory: node --experimental-strip-types --test test/routes.test.ts
+DATABASE_PATH=:memory: node --test test/routes.test.ts
 ```
 
 ## Architecture
