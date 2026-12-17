@@ -349,3 +349,15 @@ dialog h2 {
     color: #555;
   }
 }
+
+.import-form {
+  display: inline;
+}
+
+.import-label {
+  cursor: pointer;
+}
+
+.import-file-input {
+  display: none;
+}

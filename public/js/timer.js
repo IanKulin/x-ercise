@@ -1,3 +1,8 @@
+// Parse set data embedded as a non-executable JSON block
+const exerciseSet = JSON.parse(
+  document.getElementById("exercise-data").textContent,
+);
+
 document.addEventListener("DOMContentLoaded", () => {
   const startBtn = document.getElementById("start-btn");
   if (!startBtn) return;

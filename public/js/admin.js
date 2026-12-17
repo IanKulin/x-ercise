@@ -257,6 +257,17 @@ document.addEventListener("DOMContentLoaded", () => {
     true,
   );
 
+  // Auto-generate slug from name
+  document.getElementById("name").addEventListener("input", (e) => {
+    const slugInput = document.getElementById("slug");
+    if (!slugInput.value || form.dataset.mode === "create") {
+      slugInput.value = e.target.value
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+    }
+  });
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
 
@@ -293,8 +304,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
     try {
       // Determine if creating or updating
-      const isEdit = typeof window.editingSetId !== "undefined";
-      const url = isEdit ? `/admin/sets/${window.editingSetId}` : "/admin/sets";
+      const editingSetId = form.dataset.setId;
+      const isEdit = editingSetId !== undefined;
+      const url = isEdit ? `/admin/sets/${editingSetId}` : "/admin/sets";
       const method = isEdit ? "PUT" : "POST";
 
       const response = await fetch(url, {
