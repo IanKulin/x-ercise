@@ -12,3 +12,22 @@ This is a web app for timing 'sets' of exercises and keeping track of when they 
 - **Import/Export**: Share exercise sets by importing and exporting set configurations
 - **Admin Dashboard**: Manage all your exercise sets from a centralized admin interface
 - **User-Specific Tracking**: Track completions by username to support multiple users
+
+## Configuration
+
+Copy `.env.example` to `.env` and adjust:
+
+| Variable      | Default | Notes                                                                                                                    |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `PORT`        | `3000`  | Port to listen on                                                                                                        |
+| `DB_DIR`      | `data`  | Directory holding `app.db` (created if missing). `:memory:` gives an in-memory database, used by tests                   |
+| `TRUST_PROXY` | none    | **Required**; the app refuses to start without it. `1` behind a single reverse proxy, `0` if exposed directly to clients |
+| `NODE_ENV`    | unset   | Unset means production; set `development` for stack traces                                                               |
+
+`DATABASE_PATH` is no longer used; use `DB_DIR`.
+
+## Upgrading: database file rename
+
+The database file was renamed from `x-ercise.db` to `app.db`. On startup, if `DB_DIR` contains `x-ercise.db` (and no `app.db`), the app renames it, along with any `-wal` and `-shm` files, to `app.db` and logs `Migrated legacy database …`. Nothing is copied or overwritten, and the step is skipped once `app.db` exists.
+
+With Docker Compose, `./data` is bind-mounted, so the rename happens in place on the host. **Back up `data/` before the first start of the new version**, as the rename can't be undone automatically. To roll back, stop the app and rename `app.db` back to `x-ercise.db`.

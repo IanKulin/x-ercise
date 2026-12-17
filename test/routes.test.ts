@@ -1,31 +1,40 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert";
-import { server } from "../src/app.ts";
-import db from "../src/db.ts";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { createApp } from "../src/app.ts";
+import { openDbs, closeDbs, appDb as db } from "../src/db.ts";
 import { seedTestData } from "./seed-test-data.ts";
 
+let BASE = "";
+
 describe("API Tests", () => {
-  before(() => {
-    // Seed test data into in-memory database
+  let server: Server;
+
+  before(async () => {
+    // In-memory database (DB_DIR=:memory:), seeded per run
+    openDbs();
     seedTestData(db);
+    server = createApp().listen(0);
+    await new Promise((resolve) => server.once("listening", resolve));
+    BASE = `http://localhost:${(server.address() as AddressInfo).port}`;
   });
 
   after(() => {
-    // Cleanup after all tests run
-    db.close();
     server.close();
+    closeDbs();
   });
 
   describe("GET /", () => {
     it("should return 200 OK and render the home page", async () => {
-      const response = await fetch("http://localhost:3000/");
+      const response = await fetch(`${BASE}/`);
       assert.strictEqual(response.status, 200);
       const body = await response.text();
       assert.ok(body.includes("Choose Your Set"));
     });
 
     it("should show zero completions when no username is provided", async () => {
-      const response = await fetch("http://localhost:3000/");
+      const response = await fetch(`${BASE}/`);
       const body = await response.text();
       assert.ok(!body.includes("Completed"));
     });
@@ -36,7 +45,7 @@ describe("API Tests", () => {
         "INSERT INTO completions (set_slug, username, completed_at) VALUES (?, ?, ?)",
       ).run("morning-warm-up", "testuser", new Date().toISOString());
 
-      const response = await fetch("http://localhost:3000/?username=testuser");
+      const response = await fetch(`${BASE}/?username=testuser`);
       const body = await response.text();
       assert.ok(body.includes("Completed"));
       assert.ok(body.includes("times"));
@@ -46,7 +55,7 @@ describe("API Tests", () => {
     });
 
     it("should show zero completions for user with no history", async () => {
-      const response = await fetch("http://localhost:3000/?username=newuser");
+      const response = await fetch(`${BASE}/?username=newuser`);
       const body = await response.text();
       assert.ok(!body.includes("Completed"));
     });
@@ -57,9 +66,7 @@ describe("API Tests", () => {
         "INSERT INTO completions (set_slug, username, completed_at) VALUES (?, ?, ?)",
       ).run("morning-warm-up", "partialuser", new Date().toISOString());
 
-      const response = await fetch(
-        "http://localhost:3000/?username=partialuser",
-      );
+      const response = await fetch(`${BASE}/?username=partialuser`);
       const body = await response.text();
 
       // Verify both sets appear
@@ -78,21 +85,21 @@ describe("API Tests", () => {
 
   describe("GET /set/:slug", () => {
     it("should return 200 OK and render a valid set", async () => {
-      const response = await fetch("http://localhost:3000/set/morning-warm-up");
+      const response = await fetch(`${BASE}/set/morning-warm-up`);
       assert.strictEqual(response.status, 200);
       const body = await response.text();
       assert.ok(body.includes("Morning Warm-up"));
     });
 
     it("should return 404 Not Found for an invalid set", async () => {
-      const response = await fetch("http://localhost:3000/set/invalid-set");
+      const response = await fetch(`${BASE}/set/invalid-set`);
       assert.strictEqual(response.status, 404);
     });
   });
 
   describe("POST /completions", () => {
     it("should return 201 Created for a valid completion", async () => {
-      const response = await fetch("http://localhost:3000/completions", {
+      const response = await fetch(`${BASE}/completions`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -105,7 +112,7 @@ describe("API Tests", () => {
     });
 
     it("should return 400 Bad Request for a missing set_slug", async () => {
-      const response = await fetch("http://localhost:3000/completions", {
+      const response = await fetch(`${BASE}/completions`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -124,9 +131,7 @@ describe("API Tests", () => {
         .get("morning-warm-up") as { id: number } | undefined;
       assert.ok(sets, "Test set should exist");
 
-      const response = await fetch(
-        `http://localhost:3000/admin/sets/${sets.id}/export`,
-      );
+      const response = await fetch(`${BASE}/admin/sets/${sets.id}/export`);
       assert.strictEqual(response.status, 200);
 
       // Check Content-Disposition header
@@ -165,9 +170,7 @@ describe("API Tests", () => {
     });
 
     it("should return 404 for non-existent set", async () => {
-      const response = await fetch(
-        "http://localhost:3000/admin/sets/99999/export",
-      );
+      const response = await fetch(`${BASE}/admin/sets/99999/export`);
       assert.strictEqual(response.status, 404);
     });
 
@@ -182,9 +185,7 @@ describe("API Tests", () => {
 
       const setId = result.lastInsertRowid as number;
 
-      const response = await fetch(
-        `http://localhost:3000/admin/sets/${setId}/export`,
-      );
+      const response = await fetch(`${BASE}/admin/sets/${setId}/export`);
       assert.strictEqual(response.status, 200);
 
       const data = await response.json();
@@ -226,9 +227,7 @@ describe("API Tests", () => {
         timestamp,
       );
 
-      const response = await fetch(
-        `http://localhost:3000/admin/sets/${setId}/export`,
-      );
+      const response = await fetch(`${BASE}/admin/sets/${setId}/export`);
       assert.strictEqual(response.status, 200);
 
       const data = await response.json();
@@ -267,7 +266,7 @@ describe("API Tests", () => {
         `--${boundary}--`,
       ].join("\r\n");
 
-      const response = await fetch("http://localhost:3000/admin/sets/import", {
+      const response = await fetch(`${BASE}/admin/sets/import`, {
         method: "POST",
         headers: {
           "Content-Type": `multipart/form-data; boundary=${boundary}`,
@@ -325,7 +324,7 @@ describe("API Tests", () => {
         `--${boundary}--`,
       ].join("\r\n");
 
-      const response = await fetch("http://localhost:3000/admin/sets/import", {
+      const response = await fetch(`${BASE}/admin/sets/import`, {
         method: "POST",
         headers: {
           "Content-Type": `multipart/form-data; boundary=${boundary}`,
@@ -369,7 +368,7 @@ describe("API Tests", () => {
         `--${boundary}--`,
       ].join("\r\n");
 
-      const response = await fetch("http://localhost:3000/admin/sets/import", {
+      const response = await fetch(`${BASE}/admin/sets/import`, {
         method: "POST",
         headers: {
           "Content-Type": `multipart/form-data; boundary=${boundary}`,
@@ -392,7 +391,7 @@ describe("API Tests", () => {
         `--${boundary}--`,
       ].join("\r\n");
 
-      const response = await fetch("http://localhost:3000/admin/sets/import", {
+      const response = await fetch(`${BASE}/admin/sets/import`, {
         method: "POST",
         headers: {
           "Content-Type": `multipart/form-data; boundary=${boundary}`,
@@ -428,7 +427,7 @@ describe("API Tests", () => {
         `--${boundary}--`,
       ].join("\r\n");
 
-      const response = await fetch("http://localhost:3000/admin/sets/import", {
+      const response = await fetch(`${BASE}/admin/sets/import`, {
         method: "POST",
         headers: {
           "Content-Type": `multipart/form-data; boundary=${boundary}`,
@@ -464,7 +463,7 @@ describe("API Tests", () => {
         `--${boundary}--`,
       ].join("\r\n");
 
-      const response = await fetch("http://localhost:3000/admin/sets/import", {
+      const response = await fetch(`${BASE}/admin/sets/import`, {
         method: "POST",
         headers: {
           "Content-Type": `multipart/form-data; boundary=${boundary}`,

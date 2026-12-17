@@ -1,68 +1,46 @@
+process.env.NODE_ENV ??= "production";
+
 import express, { type Express } from "express";
 import path from "path";
 import { fileURLToPath } from "url";
-import type { Server } from "http";
-import logger from "./logger.ts";
-import routes from "./routes.ts";
+import publicRoutes from "./routes/public.ts";
 import adminRoutes from "./routes/admin.ts";
-import db from "./db.ts";
+import { resolveTrustProxy } from "./trustProxy.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const app: Express = express();
-const port = 3000;
+/**
+ * Builds the Express app. No side effects: does not listen, register signal
+ * handlers, or open databases (server.ts calls openDbs() before listening).
+ */
+export function createApp(): Express {
+  const app = express();
 
-// Set up EJS
-app.set("view engine", "ejs");
-app.set("views", path.join(__dirname, "../views"));
+  // Fails closed: throws if TRUST_PROXY is unset
+  app.set("trust proxy", resolveTrustProxy(process.env.TRUST_PROXY));
 
-// Serve static files
-app.use(express.static(path.join(__dirname, "../public")));
-// Serve exercise images from data/images/exercises at /images URL path
-app.use(
-  "/images",
-  express.static(path.join(__dirname, "../data/images/exercises")),
-);
+  // Set up EJS
+  app.set("view engine", "ejs");
+  app.set("views", path.join(__dirname, "../views"));
 
-// Parse JSON and URL-encoded bodies
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+  // Serve static files
+  app.use(express.static(path.join(__dirname, "../public")));
+  // Serve exercise images from data/images/exercises at /images URL path
+  app.use(
+    "/images",
+    express.static(path.join(__dirname, "../data/images/exercises")),
+  );
 
-// Set up routes
-app.use("/", routes(logger));
-app.use("/admin", adminRoutes(logger));
+  // Parse JSON and URL-encoded bodies
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
 
-const server: Server = app.listen(port, () => {
-  logger.info(`X-ercise app listening at http://localhost:${port}`);
-});
+  // Set up routes
+  app.use("/", publicRoutes);
+  app.use("/admin", adminRoutes);
 
-server.on("error", (err: NodeJS.ErrnoException) => {
-  if (err.code === "EADDRINUSE") {
-    logger.error(
-      `Port ${port} is already in use. Another instance may be running.`,
-    );
-    logger.error(
-      `Run "lsof -i :${port}" to find the process, or "pkill -f 'node src/app.js'" to kill it.`,
-    );
-    process.exit(1);
-  } else {
-    logger.error("Server error:", err);
-    process.exit(1);
-  }
-});
+  return app;
+}
 
-const shutdown = (): void => {
-  logger.info("Shutting down server...");
-  server.close(() => {
-    logger.info("Server shut down.");
-    db.close();
-    logger.info("Database connection closed.");
-    process.exit(0);
-  });
-};
-
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
-
-export { app, server };
+export default createApp;
