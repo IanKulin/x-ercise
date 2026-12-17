@@ -131,3 +131,7 @@ When writing tests:
 - Seed test data before running tests
 - Clean up any test-specific data in individual tests
 - Remember to close db and server in `after()` hook
+
+## Git
+
+The agent must not perform any mutating git operations: no `git add`, `commit`, `push`, `pull`, `merge`, `rebase`, `reset`, `checkout`/`switch` (branch or file changes), `stash`, `tag`, `cherry-pick`, `rm`/`mv`, or `gh` commands that create or change PRs, issues, or branches. Read-only commands (`git status`, `diff`, `log`, `show`, `blame`) are fine. The user does all staging, committing, and branching. When a unit of work is done, say so and let the user commit it.
