@@ -31,3 +31,21 @@ Copy `.env.example` to `.env` and adjust:
 The database file was renamed from `x-ercise.db` to `app.db`. On startup, if `DB_DIR` contains `x-ercise.db` (and no `app.db`), the app renames it, along with any `-wal` and `-shm` files, to `app.db` and logs `Migrated legacy database …`. Nothing is copied or overwritten, and the step is skipped once `app.db` exists.
 
 With Docker Compose, `./data` is bind-mounted, so the rename happens in place on the host. **Back up `data/` before the first start of the new version**, as the rename can't be undone automatically. To roll back, stop the app and rename `app.db` back to `x-ercise.db`.
+
+## Development
+
+```bash
+npm install
+cp .env.example .env
+npm run dev          # watch mode
+npm run typecheck && npm run lint
+npm run test:unit
+npx playwright install chromium   # first time only
+npm run test:e2e     # runs its own server on port 3100 with DB_DIR=data/test
+```
+
+## Docker
+
+`npm run docker:build` builds a `linux/amd64` image tagged with the `package.json` version and `latest`; `npm run docker:push` pushes both. `docker-compose.yml` reads `.env` (so set `TRUST_PROXY`) and bind-mounts `./data`, which holds both `app.db` and uploaded images (`$DB_DIR/images/exercises`). The image runs as the non-root `node` user and has a `/health` healthcheck.
+
+Uploaded images previously lived in `public/images/exercises`; they are now under `$DB_DIR/images/exercises` (`data/images/exercises` by default).

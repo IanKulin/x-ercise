@@ -17,6 +17,7 @@ import publicRoutes from "./routes/public.ts";
 import adminRoutes from "./routes/admin.ts";
 import healthRoutes from "./routes/health.ts";
 import { httpError } from "./errors.ts";
+import { getImagesDir } from "./paths.ts";
 import { resolveTrustProxy } from "./trustProxy.ts";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -73,11 +74,8 @@ export function createApp(): Express {
 
   // Serve static files
   app.use(express.static(publicDir));
-  // Serve exercise images from data/images/exercises at /images URL path
-  app.use(
-    "/images",
-    express.static(path.join(__dirname, "../data/images/exercises")),
-  );
+  // Serve exercise images from ${DB_DIR}/images/exercises at /images
+  app.use("/images", express.static(getImagesDir()));
 
   // Form bodies (multipart is handled per-route by multer)
   app.use(express.urlencoded({ extended: true }));

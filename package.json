@@ -6,12 +6,14 @@
   "scripts": {
     "start": "node --env-file=.env src/server.ts",
     "typecheck": "tsc --noEmit",
-    "test": "DB_DIR=:memory: TRUST_PROXY=0 node --test 'test/**/*.test.ts'",
+    "test": "npm run test:unit",
     "format": "prettier --write .",
     "lint": "eslint . --fix",
-    "docker:build": "docker build -t ghcr.io/iankulin/x-ercise .",
-    "docker:push": "docker push ghcr.io/iankulin/x-ercise",
-    "dev": "node --watch --env-file=.env src/server.ts"
+    "docker:build": "docker build --platform linux/amd64 -t ghcr.io/iankulin/x-ercise:$npm_package_version -t ghcr.io/iankulin/x-ercise:latest .",
+    "docker:push": "docker push ghcr.io/iankulin/x-ercise:$npm_package_version && docker push ghcr.io/iankulin/x-ercise:latest",
+    "dev": "node --watch --env-file=.env src/server.ts",
+    "test:unit": "DB_DIR=:memory: TRUST_PROXY=0 node --test 'tests/unit/**/*.test.ts'",
+    "test:e2e": "playwright test"
   },
   "keywords": [],
   "author": "",
@@ -28,6 +30,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "@types/better-sqlite3": "^7.6.13",
     "@types/ejs": "^3.1.5",
     "@types/express": "^5.0.6",

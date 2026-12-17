@@ -1,33 +1,27 @@
-# Node 26 runs TypeScript natively
-FROM --platform=linux/amd64 node:26-alpine
+# Node 26 runs TypeScript natively; pass --platform on the CLI (see docker:build)
+FROM node:26-alpine
 
-# Set working directory
 WORKDIR /app
 
-# Copy package files
+# Production dependencies only
 COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 
-# Install dependencies (including devDependencies for TypeScript types)
-RUN npm ci
-
-# Copy application source files
+# Application files (explicit: nothing else is needed at runtime)
 COPY src ./src
 COPY views ./views
 COPY public ./public
-COPY tsconfig.json ./
 
-# Create necessary directories with proper permissions
-RUN mkdir -p data public/images/exercises && \
-    chown -R node:node /app
+# data/ is bind-mounted in production; make sure the non-root user owns it
+RUN mkdir -p data && chown -R node:node /app
 
-# Switch to non-root user
 USER node
 
-# Expose port
 EXPOSE 3000
 
-# Set environment variables
 ENV NODE_ENV=production
 
-# Start the application
-CMD ["npm", "start"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO- "http://localhost:${PORT:-3000}/health" || exit 1
+
+CMD ["node", "src/server.ts"]

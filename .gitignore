@@ -1,6 +1,7 @@
 data
 node_modules
 .DS_Store
-public/images/exercises
 docs/
 .env
+test-results/
+playwright-report/

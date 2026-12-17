@@ -2,8 +2,8 @@ import { describe, it, before, after } from "node:test";
 import assert from "node:assert";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { createApp } from "../src/app.ts";
-import { openDbs, closeDbs, appDb as db } from "../src/db.ts";
+import { createApp } from "../../src/app.ts";
+import { openDbs, closeDbs, appDb as db } from "../../src/db.ts";
 import { seedTestData } from "./seed-test-data.ts";
 
 let BASE = "";

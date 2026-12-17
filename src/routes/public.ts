@@ -7,12 +7,8 @@ import {
   dbGetExercisesForSet,
   dbRecordCompletion,
 } from "../db.ts";
-import type {
-  ExerciseSet,
-  CompletionData,
-  SetWithCompletions,
-  CompletionRequestBody,
-} from "../types.ts";
+import { withCompletions } from "../completions.ts";
+import type { ExerciseSet, CompletionRequestBody } from "../types.ts";
 
 const router = express.Router();
 
@@ -23,48 +19,11 @@ router.get("/", (req: Request, res: Response) => {
   // Query 1: all sets with exercise counts
   const setsData = dbListSetsWithCounts();
 
-  // Transform to ExerciseSet format (without loading all exercises)
-  const exerciseSets: ExerciseSet[] = setsData.map((setRow) => ({
-    name: setRow.name,
-    slug: setRow.slug,
-    exercises: [], // We don't need full exercises for home page
-  }));
-
-  // No username: no completion data to look up
-  if (!username) {
-    const setsWithCompletions: SetWithCompletions[] = exerciseSets.map(
-      (set) => ({
-        ...set,
-        completions: 0,
-        last_completed_at: null,
-      }),
-    );
-    return res.render("home", { sets: setsWithCompletions, username });
-  }
-
   // Query 2: all completion data for the user in one aggregated query
-  const completionData = dbGetCompletionsForUser(username);
+  const completionData = username ? dbGetCompletionsForUser(username) : [];
 
-  // Build lookup map for O(1) access during set mapping
-  const completionsMap = new Map<string, CompletionData>(
-    completionData.map((row) => [row.set_slug, row]),
-  );
-
-  // Map over exercise sets and enrich with completion data
-  const setsWithCompletions: SetWithCompletions[] = exerciseSets.map((set) => {
-    const completion = completionsMap.get(set.slug);
-
-    return {
-      ...set,
-      completions: completion ? completion.completions : 0,
-      last_completed_at:
-        completion && completion.last_completed_at
-          ? new Date(completion.last_completed_at).toLocaleDateString("en-AU")
-          : null,
-    };
-  });
-
-  res.render("home", { sets: setsWithCompletions, username });
+  const sets = withCompletions(setsData, completionData);
+  res.render("home", { sets, username });
 });
 
 // Exercise runner page

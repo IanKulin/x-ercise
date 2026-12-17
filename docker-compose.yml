@@ -1,15 +1,11 @@
 services:
   x-ercise:
     image: ghcr.io/iankulin/x-ercise
+    platform: linux/amd64
     ports:
       - "3000:3000"
+    env_file: .env
     volumes:
-      # Persist database
+      # Database (app.db) and uploaded exercise images (images/exercises)
       - ./data:/app/data
-      # Persist uploaded exercise images
-      - ./public/images/exercises:/app/public/images/exercises
-    environment:
-      - NODE_ENV=production
-      # Optional: Override database path if needed
-      # - DATABASE_PATH=/app/data/x-ercise.db
     restart: unless-stopped
