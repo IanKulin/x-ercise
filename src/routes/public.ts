@@ -64,8 +64,12 @@ router.post(
   ) => {
     const { set_slug, username } = req.body;
 
-    if (!set_slug) {
+    if (!set_slug || typeof set_slug !== "string") {
       throw httpError(400, "set_slug is required");
+    }
+
+    if (!dbGetSetBySlug(set_slug)) {
+      throw httpError(404, "Set not found");
     }
 
     dbRecordCompletion(set_slug, username ?? null);

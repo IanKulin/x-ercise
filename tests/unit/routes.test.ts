@@ -121,6 +121,21 @@ describe("API Tests", () => {
       });
       assert.strictEqual(response.status, 400);
     });
+
+    it("should return 404 Not Found for a nonexistent set", async () => {
+      const response = await fetch(`${BASE}/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({ set_slug: "no-such-set" }),
+      });
+      assert.strictEqual(response.status, 404);
+      const count = db
+        .prepare("SELECT COUNT(*) AS n FROM completions WHERE set_slug = ?")
+        .get("no-such-set") as { n: number };
+      assert.strictEqual(count.n, 0);
+    });
   });
 
   describe("GET /admin/sets/:id/export", () => {
