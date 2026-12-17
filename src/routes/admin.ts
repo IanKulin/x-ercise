@@ -2,6 +2,7 @@ import express, { type Request, type Response } from "express";
 import fs from "fs";
 import path from "path";
 import logger from "../logger.ts";
+import { httpError } from "../errors.ts";
 import {
   dbListSetsWithCounts,
   dbGetSetById,
@@ -147,12 +148,7 @@ function isConstraintError(error: unknown): boolean {
 
 // Admin dashboard - list all sets
 router.get("/", (req: Request, res: Response) => {
-  try {
-    res.render("admin/dashboard", { sets: dbListSetsWithCounts() });
-  } catch (error) {
-    logger.error(`Error fetching sets: ${error}`);
-    res.status(500).send("Error loading dashboard");
-  }
+  res.render("admin/dashboard", { sets: dbListSetsWithCounts() });
 });
 
 // Render create set form
@@ -162,148 +158,107 @@ router.get("/sets/new", (req: Request, res: Response) => {
 
 // Render edit set form
 router.get("/sets/:id/edit", (req: Request, res: Response) => {
-  try {
-    const set = dbGetSetWithExercises(parseInt(String(req.params.id)));
-    if (!set) {
-      return res.status(404).send("Set not found");
-    }
-    res.render("admin/set-form", { set, mode: "edit" });
-  } catch (error) {
-    logger.error(`Error fetching set for edit: ${error}`);
-    res.status(500).send("Error loading set");
-  }
+  const set = dbGetSetWithExercises(parseInt(String(req.params.id)));
+  if (!set) throw httpError(404, "Set not found");
+  res.render("admin/set-form", { set, mode: "edit" });
 });
 
 // Get all sets (API endpoint)
 router.get("/api/sets", (req: Request, res: Response) => {
-  try {
-    res.json(dbListSetsWithCounts());
-  } catch (error) {
-    logger.error(`Error fetching sets: ${error}`);
-    res.status(500).json({ error: "Failed to fetch sets" });
-  }
+  res.json(dbListSetsWithCounts());
 });
 
 // Get single set with exercises (API endpoint)
 router.get("/api/sets/:id", (req: Request, res: Response) => {
-  try {
-    const set = dbGetSetWithExercises(parseInt(String(req.params.id)));
-    if (!set) {
-      return res.status(404).json({ error: "Set not found" });
-    }
-    res.json(set);
-  } catch (error) {
-    logger.error(`Error fetching set: ${error}`);
-    res.status(500).json({ error: "Failed to fetch set" });
-  }
+  const set = dbGetSetWithExercises(parseInt(String(req.params.id)));
+  if (!set) throw httpError(404, "Set not found");
+  res.json(set);
 });
 
 // Create new set
 router.post("/sets", (req: Request, res: Response) => {
+  const body = req.body as CreateSetRequest;
+  const validationError = validateSetPayload(body);
+  if (validationError) throw httpError(400, validationError);
+
+  let setId: number;
   try {
-    const body = req.body as CreateSetRequest;
-    const validationError = validateSetPayload(body);
-    if (validationError) {
-      return res.status(400).json({ error: validationError });
-    }
-
-    const setId = dbCreateSet(body);
-    logger.info(
-      `Created set: ${body.name} (${body.exercises.length} exercises)`,
-    );
-
-    res.status(201).json({
-      success: true,
-      id: setId,
-      message: "Set created successfully",
-    });
-  } catch (error: unknown) {
+    setId = dbCreateSet(body);
+  } catch (error) {
     if (isConstraintError(error)) {
-      return res
-        .status(400)
-        .json({ error: "A set with this slug already exists" });
+      throw httpError(400, "A set with this slug already exists");
     }
-    logger.error(`Error creating set: ${error}`);
-    res.status(500).json({ error: "Failed to create set" });
+    throw error;
   }
+  logger.info(`Created set: ${body.name} (${body.exercises.length} exercises)`);
+
+  res.status(201).json({
+    success: true,
+    id: setId,
+    message: "Set created successfully",
+  });
 });
 
 // Update existing set
 router.put("/sets/:id", (req: Request, res: Response) => {
+  const setId = parseInt(String(req.params.id));
+  const body = req.body as CreateSetRequest;
+  const validationError = validateSetPayload(body);
+  if (validationError) throw httpError(400, validationError);
+
+  let result;
   try {
-    const setId = parseInt(String(req.params.id));
-    const body = req.body as CreateSetRequest;
-    const validationError = validateSetPayload(body);
-    if (validationError) {
-      return res.status(400).json({ error: validationError });
-    }
-
-    const result = dbUpdateSet(setId, body);
-    if (!result) {
-      return res.status(404).json({ error: "Set not found" });
-    }
-
-    // Clean up images that are no longer used
-    const newImageSlugs = new Set(
-      body.exercises.map((e) => e.imageSlug).filter(Boolean),
-    );
-    for (const slug of result.previousImageSlugs) {
-      if (!newImageSlugs.has(slug)) {
-        deleteExerciseImage(slug);
-      }
-    }
-
-    logger.info(
-      `Updated set: ${body.name} (${body.exercises.length} exercises)`,
-    );
-
-    res.json({
-      success: true,
-      message: "Set updated successfully",
-    });
-  } catch (error: unknown) {
+    result = dbUpdateSet(setId, body);
+  } catch (error) {
     if (isConstraintError(error)) {
-      return res
-        .status(400)
-        .json({ error: "A set with this slug already exists" });
+      throw httpError(400, "A set with this slug already exists");
     }
-    logger.error(`Error updating set: ${error}`);
-    res.status(500).json({ error: "Failed to update set" });
+    throw error;
   }
+  if (!result) throw httpError(404, "Set not found");
+  // Clean up images that are no longer used
+  const newImageSlugs = new Set(
+    body.exercises.map((e) => e.imageSlug).filter(Boolean),
+  );
+  for (const slug of result.previousImageSlugs) {
+    if (!newImageSlugs.has(slug)) {
+      deleteExerciseImage(slug);
+    }
+  }
+
+  logger.info(`Updated set: ${body.name} (${body.exercises.length} exercises)`);
+
+  res.json({
+    success: true,
+    message: "Set updated successfully",
+  });
 });
 
 // Export set as JSON
 router.get("/sets/:id/export", (req: Request, res: Response) => {
-  try {
-    const set = dbGetSetById(parseInt(String(req.params.id)));
-    if (!set) {
-      return res.status(404).json({ error: "Set not found" });
-    }
-    const exercises = dbGetExercisesForSet(set.id);
+  const set = dbGetSetById(parseInt(String(req.params.id)));
+  if (!set) throw httpError(404, "Set not found");
+  const exercises = dbGetExercisesForSet(set.id);
 
-    // Transform to export format (exclude DB-specific fields)
-    const exportData = {
-      name: set.name,
-      slug: set.slug,
-      exercises: exercises.map((ex) => ({
-        name: ex.name,
-        imageSlug: ex.image_slug || undefined,
-        duration: ex.duration,
-        description: ex.description,
-        position: ex.position,
-      })),
-    };
+  // Transform to export format (exclude DB-specific fields)
+  const exportData = {
+    name: set.name,
+    slug: set.slug,
+    exercises: exercises.map((ex) => ({
+      name: ex.name,
+      imageSlug: ex.image_slug || undefined,
+      duration: ex.duration,
+      description: ex.description,
+      position: ex.position,
+    })),
+  };
 
-    res.setHeader("Content-Type", "application/json");
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename="${set.slug}.json"`,
-    );
-    res.json(exportData);
-  } catch (error) {
-    logger.error(`Error exporting set: ${error}`);
-    res.status(500).json({ error: "Failed to export set" });
-  }
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="${set.slug}.json"`,
+  );
+  res.json(exportData);
 });
 
 // Import set from JSON
@@ -311,25 +266,20 @@ router.post(
   "/sets/import",
   jsonUpload.single("setFile"),
   (req: Request, res: Response) => {
+    if (!req.file) throw httpError(400, "No file uploaded");
+    const tempPath = req.file.path;
+
     try {
-      if (!req.file) {
-        return res.status(400).send("No file uploaded");
-      }
-
-      const fileContent = fs.readFileSync(req.file.path, "utf-8");
       let importData;
-
       try {
-        importData = JSON.parse(fileContent);
+        importData = JSON.parse(fs.readFileSync(tempPath, "utf-8"));
       } catch {
-        fs.unlinkSync(req.file.path); // Clean up temp file
-        return res.status(400).send("Invalid JSON file");
+        throw httpError(400, "Invalid JSON file");
       }
 
       const validation = validateImportData(importData);
       if (!validation.valid) {
-        fs.unlinkSync(req.file.path); // Clean up temp file
-        return res.status(400).send(`Invalid JSON: ${validation.error}`);
+        throw httpError(400, `Invalid JSON: ${validation.error}`);
       }
 
       // Check for slug conflict and auto-increment if needed
@@ -356,46 +306,32 @@ router.post(
         ),
       });
 
-      fs.unlinkSync(req.file.path);
-
       logger.info(`Imported set: ${importData.name} as ${finalSlug}`);
 
       res.redirect(`/admin?imported=true&slug=${finalSlug}`);
-    } catch (error: unknown) {
-      logger.error(`Import error: ${error}`);
-      if (req.file && fs.existsSync(req.file.path)) {
-        fs.unlinkSync(req.file.path);
-      }
-      const message = error instanceof Error ? error.message : "Unknown error";
-      res.status(500).send("Import failed: " + message);
+    } finally {
+      fs.rmSync(tempPath, { force: true }); // always clean up the temp file
     }
   },
 );
 
 // Delete set
 router.delete("/sets/:id", (req: Request, res: Response) => {
-  try {
-    const setId = parseInt(String(req.params.id));
-    const result = dbDeleteSet(setId);
+  const setId = parseInt(String(req.params.id));
+  const result = dbDeleteSet(setId);
 
-    if (!result) {
-      return res.status(404).json({ error: "Set not found" });
-    }
+  if (!result) throw httpError(404, "Set not found");
 
-    for (const slug of result.imageSlugs) {
-      deleteExerciseImage(slug);
-    }
-
-    logger.info(`Deleted set ID: ${setId}`);
-
-    res.json({
-      success: true,
-      message: "Set deleted successfully",
-    });
-  } catch (error) {
-    logger.error(`Error deleting set: ${error}`);
-    res.status(500).json({ error: "Failed to delete set" });
+  for (const slug of result.imageSlugs) {
+    deleteExerciseImage(slug);
   }
+
+  logger.info(`Deleted set ID: ${setId}`);
+
+  res.json({
+    success: true,
+    message: "Set deleted successfully",
+  });
 });
 
 // Upload exercise image
@@ -403,43 +339,36 @@ router.post(
   "/exercises/upload",
   upload.single("image"),
   (req: Request, res: Response) => {
-    try {
-      if (!req.file) {
-        return res.status(400).json({ error: "No file uploaded" });
-      }
+    if (!req.file) throw httpError(400, "No file uploaded");
 
-      const imageSlug = req.body.imageSlug;
+    const imageSlug = req.body.imageSlug;
 
-      if (!imageSlug || !isValidImageSlug(imageSlug)) {
-        // Delete the temp file
-        fs.unlinkSync(req.file.path);
-        return res.status(400).json({ error: "Valid imageSlug is required" });
-      }
-
-      // Rename file from temp name to proper imageSlug name
-      const ext = path.extname(req.file.filename);
-      const newFilename = `${imageSlug}${ext}`;
-      const oldPath = req.file.path;
-      const newPath = path.join(path.dirname(oldPath), newFilename);
-
-      // Delete old file with same imageSlug if it exists
-      deleteExerciseImage(imageSlug);
-
-      // Rename temp file to proper name
-      fs.renameSync(oldPath, newPath);
-
-      logger.info(`Uploaded exercise image: ${newFilename}`);
-
-      res.json({
-        success: true,
-        filename: newFilename,
-        path: `/images/${newFilename}`,
-        imageSlug: imageSlug,
-      });
-    } catch (error) {
-      logger.error(`Error uploading image: ${error}`);
-      res.status(500).json({ error: "Failed to upload image" });
+    if (!imageSlug || !isValidImageSlug(imageSlug)) {
+      // Delete the temp file
+      fs.unlinkSync(req.file.path);
+      throw httpError(400, "Valid imageSlug is required");
     }
+
+    // Rename file from temp name to proper imageSlug name
+    const ext = path.extname(req.file.filename);
+    const newFilename = `${imageSlug}${ext}`;
+    const oldPath = req.file.path;
+    const newPath = path.join(path.dirname(oldPath), newFilename);
+
+    // Delete old file with same imageSlug if it exists
+    deleteExerciseImage(imageSlug);
+
+    // Rename temp file to proper name
+    fs.renameSync(oldPath, newPath);
+
+    logger.info(`Uploaded exercise image: ${newFilename}`);
+
+    res.json({
+      success: true,
+      filename: newFilename,
+      path: `/images/${newFilename}`,
+      imageSlug: imageSlug,
+    });
   },
 );
 

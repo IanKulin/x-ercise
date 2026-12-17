@@ -123,6 +123,7 @@ async function handleImageUpload(input) {
 
     const response = await fetch("/admin/exercises/upload", {
       method: "POST",
+      headers: { Accept: "application/json" },
       body: formData,
     });
 
@@ -313,6 +314,7 @@ document.addEventListener("DOMContentLoaded", () => {
         method: method,
         headers: {
           "Content-Type": "application/json",
+          Accept: "application/json",
         },
         body: JSON.stringify(formData),
       });

@@ -2,6 +2,7 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
+import { httpError } from "../errors.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -41,7 +42,8 @@ const fileFilter = (
     cb(null, true);
   } else {
     cb(
-      new Error(
+      httpError(
+        400,
         "Invalid file type. Only JPEG, PNG, WebP, and GIF are allowed.",
       ),
     );
@@ -66,7 +68,7 @@ const jsonFileFilter = (
   ) {
     cb(null, true);
   } else {
-    cb(new Error("Only JSON files are allowed"));
+    cb(httpError(400, "Only JSON files are allowed"));
   }
 };
 

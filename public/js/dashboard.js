@@ -59,7 +59,8 @@
             const response = await fetch(`/admin/sets/${deleteSetId}`, {
                 method: 'DELETE',
                 headers: {
-                    'Content-Type': 'application/json'
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
                 }
             });
 
