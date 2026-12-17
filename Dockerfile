@@ -1,5 +1,5 @@
 # Use Node.js 22 or later for --experimental-strip-types support
-FROM node:22-alpine
+FROM --platform=linux/amd64 node:24-alpine
 
 # Set working directory
 WORKDIR /app
